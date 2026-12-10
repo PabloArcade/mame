@@ -525,6 +525,7 @@ void cave_state::esprade_map(address_map &map)
 	map(0x700000, 0x707fff).m(m_tilemap[2], FUNC(tilemap038_device::vram_map));                                   // Layer 2
 	map(0x800000, 0x80007f).w(m_spritegen[0], FUNC(sprite013_device::videoregs_w));                               // Video Regs
 	map(0x800000, 0x800007).r(FUNC(cave_state::irq_cause_r));                                                     // IRQ Cause
+	map(0x800068, 0x800069).w("watchdog", FUNC(watchdog_timer_device::reset16_w));                                // Watchdog
 	map(0x900000, 0x900005).rw(m_tilemap[0], FUNC(tilemap038_device::vregs_r), FUNC(tilemap038_device::vregs_w)); // Layer 0 Control
 	map(0xa00000, 0xa00005).rw(m_tilemap[1], FUNC(tilemap038_device::vregs_r), FUNC(tilemap038_device::vregs_w)); // Layer 1 Control
 	map(0xb00000, 0xb00005).rw(m_tilemap[2], FUNC(tilemap038_device::vregs_r), FUNC(tilemap038_device::vregs_w)); // Layer 2 Control
@@ -575,6 +576,7 @@ void cave_state::guwange_map(address_map &map)
 	map(0x200000, 0x20ffff).ram();                                                                                // RAM
 	map(0x300000, 0x30007f).w(m_spritegen[0], FUNC(sprite013_device::videoregs_w));                               // Video Regs
 	map(0x300000, 0x300007).r(FUNC(cave_state::irq_cause_r));                                                     // IRQ Cause
+	map(0x300068, 0x300069).w("watchdog", FUNC(watchdog_timer_device::reset16_w));                                // Watchdog
 	map(0x400000, 0x40ffff).ram().share(m_spriteram[0]);                                                          // Sprites
 	map(0x500000, 0x507fff).m(m_tilemap[0], FUNC(tilemap038_device::vram_map));                                   // Layer 0
 	map(0x600000, 0x607fff).m(m_tilemap[1], FUNC(tilemap038_device::vram_map));                                   // Layer 1
@@ -2310,6 +2312,9 @@ void cave_state::esprade(machine_config &config)
 	m_maincpu->set_addrmap(AS_PROGRAM, &cave_state::esprade_map);
 
 	EEPROM_93C46_16BIT(config, m_eeprom);
+
+	// the game's longest stretch without a write is 1.64 s (at boot), so the real timeout is longer
+	WATCHDOG_TIMER(config, "watchdog").set_time(attotime::from_seconds(3));
 
 	/* video hardware */
 	m_spritegen[0]->set_info(gfx_esprade_spr);
