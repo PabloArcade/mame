@@ -180,7 +180,7 @@ int ymz280b_device::generate_adpcm(YMZ280BVoice *voice, s16 *buffer, int samples
 		while (samples)
 		{
 			/* compute the new amplitude and update the current step */
-			val = read_byte(position / 2) >> ((~position & 1) << 2);
+			val = sample_byte(position / 2) >> ((~position & 1) << 2);
 			signal += (step * diff_lookup[val & 15]) / 8;
 
 			/* clamp to the maximum */
@@ -217,7 +217,7 @@ int ymz280b_device::generate_adpcm(YMZ280BVoice *voice, s16 *buffer, int samples
 		while (samples)
 		{
 			/* compute the new amplitude and update the current step */
-			val = read_byte(position / 2) >> ((~position & 1) << 2);
+			val = sample_byte(position / 2) >> ((~position & 1) << 2);
 			signal += (step * diff_lookup[val & 15]) / 8;
 
 			/* clamp to the maximum */
@@ -290,7 +290,7 @@ int ymz280b_device::generate_pcm8(YMZ280BVoice *voice, s16 *buffer, int samples)
 		while (samples)
 		{
 			/* fetch the current value */
-			val = read_byte(position / 2);
+			val = sample_byte(position / 2);
 
 			/* output to the buffer, scaling by the volume */
 			*buffer++ = (s8)val * 256;
@@ -313,7 +313,7 @@ int ymz280b_device::generate_pcm8(YMZ280BVoice *voice, s16 *buffer, int samples)
 		while (samples)
 		{
 			/* fetch the current value */
-			val = read_byte(position / 2);
+			val = sample_byte(position / 2);
 
 			/* output to the buffer, scaling by the volume */
 			*buffer++ = (s8)val * 256;
@@ -360,7 +360,7 @@ int ymz280b_device::generate_pcm16(YMZ280BVoice *voice, s16 *buffer, int samples
 		while (samples)
 		{
 			/* fetch the current value */
-			val = (s16)((read_byte(position / 2 + 1) << 8) + read_byte(position / 2 + 0));
+			val = (s16)((sample_byte(position / 2 + 1) << 8) + sample_byte(position / 2 + 0));
 
 			/* output to the buffer, scaling by the volume */
 			*buffer++ = val;
@@ -383,7 +383,7 @@ int ymz280b_device::generate_pcm16(YMZ280BVoice *voice, s16 *buffer, int samples
 		while (samples)
 		{
 			/* fetch the current value */
-			val = (s16)((read_byte(position / 2 + 1) << 8) + read_byte(position / 2 + 0));
+			val = (s16)((sample_byte(position / 2 + 1) << 8) + sample_byte(position / 2 + 0));
 
 			/* output to the buffer, scaling by the volume */
 			*buffer++ = val;
