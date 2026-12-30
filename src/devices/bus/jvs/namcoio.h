@@ -67,6 +67,8 @@ DECLARE_DEVICE_TYPE(NAMCO_EMPRI101, device_jvs_interface)
 DECLARE_DEVICE_TYPE(NAMCO_FCA10, device_jvs_interface)
 DECLARE_DEVICE_TYPE(NAMCO_FCA11, device_jvs_interface)
 DECLARE_DEVICE_TYPE(NAMCO_FCB, device_jvs_interface)
+DECLARE_DEVICE_TYPE(NAMCO_NAJV, device_jvs_interface)
+DECLARE_DEVICE_TYPE(NAMCO_NAJV2, device_jvs_interface)
 DECLARE_DEVICE_TYPE(NAMCO_TSSIO, device_jvs_interface)
 DECLARE_DEVICE_TYPE(NAMCO_XMIU1, device_jvs_interface)
 

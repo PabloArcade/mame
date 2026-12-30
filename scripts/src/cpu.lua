@@ -715,6 +715,8 @@ if CPUS["H8"] then
 		MAME_DIR .. "src/devices/cpu/h8/h83042.h",
 		MAME_DIR .. "src/devices/cpu/h8/h83048.cpp",
 		MAME_DIR .. "src/devices/cpu/h8/h83048.h",
+		MAME_DIR .. "src/devices/cpu/h8/h83062.cpp",
+		MAME_DIR .. "src/devices/cpu/h8/h83062.h",
 		MAME_DIR .. "src/devices/cpu/h8/h83217.cpp",
 		MAME_DIR .. "src/devices/cpu/h8/h83217.h",
 		MAME_DIR .. "src/devices/cpu/h8/h83337.cpp",

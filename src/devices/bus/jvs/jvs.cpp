@@ -444,6 +444,8 @@ void jvs_port_devices(device_slot_interface &device)
 	device.option_add("namco_fca10", NAMCO_FCA10);
 	device.option_add("namco_fca11", NAMCO_FCA11);
 	device.option_add("namco_fcb", NAMCO_FCB);
+	device.option_add("namco_najv", NAMCO_NAJV);
+	device.option_add("namco_najv2", NAMCO_NAJV2);
 	device.option_add("namco_tssio", NAMCO_TSSIO);
 	device.option_add("namco_xmiu1", NAMCO_XMIU1);
 }

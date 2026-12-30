@@ -296,6 +296,7 @@ Note both games use a CCD camera for the gun sensor.
 #include "namcoio.h"
 #include "jvshle.h"
 #include "cpu/f2mc16/mb90570.h"
+#include "cpu/h8/h83062.h"
 
 #include "endianness.h"
 
@@ -1508,6 +1509,408 @@ protected:
 };
 
 
+/*
+  Namco NA-JV  "Multipurpose" JVS I/O   (namco ltd.;NA-JV;Ver1.00;JPN,Multipurpose.)
+
+  MCU: Hitachi H8/3062B F-ZTAT (HD64F3062BF25V) @ 14.7456 MHz, single-chip mode,
+  firmware in the on-chip 128 KB flash (date stamp 2006-03-30 at 0x28e2).
+
+  Pin usage recovered from the firmware:
+    SCI0           JVS RS-485, 115200 8N1.  P94 = driver enable, P95 = sense out
+    SCI1           9600 8N1 auxiliary port (16x1 character display, cmd 0x34 /
+                   Namco sub-commands 0x70-05 / 0x70-15)
+    ITU0           JVS timeouts (100 us turnaround, 1 ms silence)
+    ITU1           250 us tick: 1 ms scheduler + 15-step software PWM
+    0x600000/2/4   switch input bytes (active low), JVS switch bytes 1..3
+    0x600008       GPO byte 1 (JVS outputs 1-8)
+    0x60000a       PWM-dimmed outputs (JVS outputs 9-16, duty from cmd 0x33)
+    P40/P41        JVS sense input comparators, P42 power good, P43/P44 DIP
+    P47            output power relay
+    PA0/PA1        coin switches 1/2 (active low), PA6/PA7 coin counter sense
+    PA2..PA5       TEST / TILT1..3 (active low), also sampled as DIP at boot
+    PB0/PB1        coin counter outputs, PB2/PB3 JVS outputs 17/18
+    PB4..PB7       status LEDs
+
+  Features reported: 1 player x 24 switches, 2 coin slots, 8 x 16-bit analog
+  inputs, 1 screen position channel (always 0,0), 18 general purpose outputs,
+  2 analog outputs, 16 x 1 character display.
+*/
+
+static INPUT_PORTS_START(namco_najv)
+	PORT_START("DSW")
+	PORT_DIPUNKNOWN_DIPLOC(0x02, 0x02, "DIP SW:1")
+	PORT_DIPUNKNOWN_DIPLOC(0x01, 0x01, "DIP SW:2")
+INPUT_PORTS_END
+
+static INPUT_PORTS_START(namco_najv_default)
+	PORT_INCLUDE(namco_najv)
+
+	PORT_START("SYSTEM")
+	PORT_SERVICE(0x80, IP_ACTIVE_HIGH)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_TILT)
+
+	PORT_START("PLAYER1")
+	PORT_BIT(0x00000080, IP_ACTIVE_HIGH, IPT_START1)
+	PORT_BIT(0x00000040, IP_ACTIVE_HIGH, IPT_SERVICE1)
+	PORT_BIT(0x00000020, IP_ACTIVE_HIGH, IPT_JOYSTICK_UP)
+	PORT_BIT(0x00000010, IP_ACTIVE_HIGH, IPT_JOYSTICK_DOWN)
+	PORT_BIT(0x00000008, IP_ACTIVE_HIGH, IPT_JOYSTICK_LEFT)
+	PORT_BIT(0x00000004, IP_ACTIVE_HIGH, IPT_JOYSTICK_RIGHT)
+	PORT_BIT(0x00000002, IP_ACTIVE_HIGH, IPT_BUTTON1)
+	PORT_BIT(0x00000001, IP_ACTIVE_HIGH, IPT_BUTTON2)
+	PORT_BIT(0x00008000, IP_ACTIVE_HIGH, IPT_BUTTON3)
+	PORT_BIT(0x00004000, IP_ACTIVE_HIGH, IPT_BUTTON4)
+	PORT_BIT(0x00002000, IP_ACTIVE_HIGH, IPT_BUTTON5)
+	PORT_BIT(0x00001000, IP_ACTIVE_HIGH, IPT_BUTTON6)
+	PORT_BIT(0x00000800, IP_ACTIVE_HIGH, IPT_BUTTON7)
+	PORT_BIT(0x00000400, IP_ACTIVE_HIGH, IPT_BUTTON8)
+	PORT_BIT(0x00000200, IP_ACTIVE_HIGH, IPT_BUTTON9)
+	PORT_BIT(0x00000100, IP_ACTIVE_HIGH, IPT_BUTTON10)
+	PORT_BIT(0x00800000, IP_ACTIVE_HIGH, IPT_BUTTON11)
+	PORT_BIT(0x00400000, IP_ACTIVE_HIGH, IPT_BUTTON12)
+	PORT_BIT(0x00200000, IP_ACTIVE_HIGH, IPT_BUTTON13)
+	PORT_BIT(0x00100000, IP_ACTIVE_HIGH, IPT_BUTTON14)
+	PORT_BIT(0x00080000, IP_ACTIVE_HIGH, IPT_BUTTON15)
+	PORT_BIT(0x00040000, IP_ACTIVE_HIGH, IPT_BUTTON16)
+
+	PORT_START("COIN1")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_COIN1)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Counter 1 disconnected")
+
+	PORT_START("COIN2")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_COIN2)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Counter 2 disconnected")
+
+	PORT_START("ANALOG_INPUT1")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 1")
+	PORT_START("ANALOG_INPUT2")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 2")
+	PORT_START("ANALOG_INPUT3")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 3")
+	PORT_START("ANALOG_INPUT4")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 4")
+	PORT_START("ANALOG_INPUT5")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 5")
+	PORT_START("ANALOG_INPUT6")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 6")
+	PORT_START("ANALOG_INPUT7")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 7")
+	PORT_START("ANALOG_INPUT8")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 8")
+INPUT_PORTS_END
+
+ROM_START( namco_najv )
+	ROM_REGION( 0x020000, "iocpu", 0 )
+	ROM_LOAD( "na-jv_hd64f3062bf25v.ic1", 0x000000, 0x020000, CRC(5c05cefb) SHA1(024053944df45bd5787b99021b37a2482b7b1448) ) // internal flash, label TSF1APRA
+ROM_END
+
+class namco_najv_device :
+	public device_t,
+	public device_jvs_interface
+{
+public:
+	namco_najv_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock = 0) :
+		namco_najv_device(mconfig, NAMCO_NAJV, tag, owner, clock)
+	{
+	}
+
+protected:
+	namco_najv_device(const machine_config &mconfig, device_type type, const char *tag, device_t *owner, uint32_t clock) :
+		device_t(mconfig, type, tag, owner, clock),
+		device_jvs_interface(mconfig, *this),
+		m_iocpu(*this, "iocpu"),
+		m_dsw(*this, "DSW"),
+		m_output(0)
+	{
+	}
+
+	// device_t
+	virtual void device_add_mconfig(machine_config &config) override ATTR_COLD
+	{
+		H83062(config, m_iocpu, 14.7456_MHz_XTAL);
+		m_iocpu->set_addrmap(AS_PROGRAM, &namco_najv_device::iocpu_program_map);
+		m_iocpu->write_port1().set_nop(); // only used for the RAM-test error blink
+		m_iocpu->write_port2().set_nop();
+		m_iocpu->read_port4().set(FUNC(namco_najv_device::iocpu_port_4_r));
+		m_iocpu->write_port4().set(FUNC(namco_najv_device::iocpu_port_4_w));
+		m_iocpu->write_port5().set_nop();
+		m_iocpu->write_port6().set_nop();
+		m_iocpu->write_port8().set_nop();
+		m_iocpu->read_port9().set_constant(0x0f);
+		m_iocpu->write_port9().set(FUNC(namco_najv_device::iocpu_port_9_w));
+		m_iocpu->read_porta().set(FUNC(namco_najv_device::iocpu_port_a_r));
+		m_iocpu->write_porta().set_nop();
+		m_iocpu->read_portb().set_constant(0x00);
+		m_iocpu->write_portb().set(FUNC(namco_najv_device::iocpu_port_b_w));
+
+		m_iocpu->read_adc<0>().set(FUNC(namco_najv_device::adc_r<0>));
+		m_iocpu->read_adc<1>().set(FUNC(namco_najv_device::adc_r<1>));
+		m_iocpu->read_adc<2>().set(FUNC(namco_najv_device::adc_r<2>));
+		m_iocpu->read_adc<3>().set(FUNC(namco_najv_device::adc_r<3>));
+		m_iocpu->read_adc<4>().set(FUNC(namco_najv_device::adc_r<4>));
+		m_iocpu->read_adc<5>().set(FUNC(namco_najv_device::adc_r<5>));
+		m_iocpu->read_adc<6>().set(FUNC(namco_najv_device::adc_r<6>));
+		m_iocpu->read_adc<7>().set(FUNC(namco_najv_device::adc_r<7>));
+
+		m_iocpu->write_sci_tx<0>().set(FUNC(namco_najv_device::txd));
+		m_iocpu->write_sci_tx<1>().set_nop(); // 9600 baud display port, not connected
+
+		config.set_maximum_quantum(attotime::from_hz(2 * 115200));
+
+		add_jvs_port(config);
+	}
+
+	virtual ioport_constructor device_input_ports() const override ATTR_COLD
+	{
+		return m_default_inputs ? INPUT_PORTS_NAME(namco_najv_default) : INPUT_PORTS_NAME(namco_najv);
+	}
+
+	virtual const tiny_rom_entry *device_rom_region() const override ATTR_COLD
+	{
+		return ROM_NAME(namco_najv);
+	}
+
+	virtual void device_start() override ATTR_COLD
+	{
+		save_item(NAME(m_output));
+	}
+
+	// device_jvs_interface
+	virtual void rxd(int state) override
+	{
+		m_iocpu->sci_rx_w<0>(state);
+	}
+
+	void iocpu_program_map(address_map &map) ATTR_COLD
+	{
+		map(0x000000, 0x01ffff).rom().region("iocpu", 0);
+		map(0x600000, 0x600005).r(FUNC(namco_najv_device::in_r));
+		map(0x600008, 0x60000b).w(FUNC(namco_najv_device::output_w));
+	}
+
+	uint8_t iocpu_port_4_r()
+	{
+		// P40 high = a downstream node is present, P41 high = it has been addressed.
+		// The firmware refuses SET ADDRESS while P40 && !P41.
+		return (1 << 7) | // output power relay (output)
+			(3 << 5) | // unused
+			(BIT(m_dsw->read(), 0, 2) << 3) | // DIP
+			(1 << 2) | // power good
+			((m_jvs_sense == jvs_port_device::sense::Initialized) << 1) |
+			((m_jvs_sense != jvs_port_device::sense::None) << 0);
+	}
+
+	void iocpu_port_4_w(uint8_t data)
+	{
+		// BIT(data, 7) output power relay
+	}
+
+	void iocpu_port_9_w(uint8_t data)
+	{
+		rts(BIT(data, 4));
+		sense(BIT(data, 5) ? jvs_port_device::sense::Initialized : jvs_port_device::sense::Uninitialized);
+	}
+
+	virtual uint8_t iocpu_port_a_r()
+	{
+		const auto system = system_r(0xf0);
+		const auto c1 = coin_r(0, 0x81);
+		const auto c2 = coin_r(1, 0x81);
+
+		return (BIT(c2, 7) << 7) | // coin counter 2 sense
+			(BIT(c1, 7) << 6) | // coin counter 1 sense
+			(BIT(~system, 4) << 5) | // TILT3
+			(BIT(~system, 5) << 4) | // TILT2
+			(BIT(~system, 6) << 3) | // TILT1
+			(BIT(~system, 7) << 2) | // TEST
+			(BIT(~c2, 0) << 1) | // coin switch 2
+			(BIT(~c1, 0) << 0); // coin switch 1
+	}
+
+	void iocpu_port_b_w(uint8_t data)
+	{
+		machine().bookkeeping().coin_counter_w(0, BIT(data, 0));
+		machine().bookkeeping().coin_counter_w(1, BIT(data, 1));
+		update_output((m_output & ~(3ULL << 16)) | (uint64_t(BIT(data, 2, 2)) << 16));
+		// BIT(data, 4..7) status LEDs
+	}
+
+	virtual uint8_t in_r(offs_t offset)
+	{
+		// three bytes at even addresses, active low, sent as JVS switch bytes 1..3
+		switch (offset)
+		{
+		case 0: return uint8_t(~player_r(0, 0x0000ff));
+		case 2: return uint8_t(~player_r(0, 0x00ff00) >> 8);
+		case 4: return uint8_t(~player_r(0, 0xff0000) >> 16);
+		default: return 0xff;
+		}
+	}
+
+	template<int N> uint16_t adc_r()
+	{
+		return analog_input_r(N, 0xffc0) >> 6;
+	}
+
+	void output_w(offs_t offset, uint8_t data)
+	{
+		// 0x600008 = outputs 1-8, 0x60000a = outputs 9-16 (PWM dimmed)
+		if (offset == 0)
+			update_output((m_output & ~0xffULL) | data);
+		else if (offset == 2)
+			update_output((m_output & ~0xff00ULL) | (uint64_t(data) << 8));
+	}
+
+	void update_output(uint64_t output)
+	{
+		if (m_output != output)
+		{
+			LOGOUTPUT("output_w %05x\n", uint32_t(output));
+			m_output_cb(0, output, output ^ m_output);
+			m_output = output;
+		}
+	}
+
+	required_device<h83062_device> m_iocpu;
+	required_ioport m_dsw;
+	uint64_t m_output;
+};
+
+
+/*
+  Namco NAJV2 "Multipurpose" JVS I/O  (namco ltd.;NAJV2;Ver1.00;JPN,Multipurpose.)
+
+  Same hardware as the NA-JV (H8/3062B, 14.7456 MHz), firmware dated 2007-08-04.
+  Differences: 2 players x 13 switches (PA4/PA5 become player switches), no
+  screen-position command, the software PWM gates output byte 2 instead of
+  driving it, and all outputs are refreshed from the 250 us interrupt.
+
+  Switch wiring (cmd 20, 2 players):
+    P1 byte 1 = ~0x600000                 P1 byte 2 = ~0x600002 & 0xf0 | !PA4 << 3
+    P2 byte 1 = ~(0x600002:0x600004) >> 4 P2 byte 2 = ~0x600004 << 4 | !PA5 << 3
+*/
+
+static INPUT_PORTS_START(namco_najv2_default)
+	PORT_INCLUDE(namco_najv)
+
+	PORT_START("SYSTEM")
+	PORT_SERVICE(0x80, IP_ACTIVE_HIGH)
+	PORT_BIT(0x40, IP_ACTIVE_HIGH, IPT_TILT)
+
+	PORT_START("PLAYER1")
+	PORT_BIT(0x00000080, IP_ACTIVE_HIGH, IPT_START1)
+	PORT_BIT(0x00000040, IP_ACTIVE_HIGH, IPT_SERVICE1)
+	PORT_BIT(0x00000020, IP_ACTIVE_HIGH, IPT_JOYSTICK_UP) PORT_PLAYER(1)
+	PORT_BIT(0x00000010, IP_ACTIVE_HIGH, IPT_JOYSTICK_DOWN) PORT_PLAYER(1)
+	PORT_BIT(0x00000008, IP_ACTIVE_HIGH, IPT_JOYSTICK_LEFT) PORT_PLAYER(1)
+	PORT_BIT(0x00000004, IP_ACTIVE_HIGH, IPT_JOYSTICK_RIGHT) PORT_PLAYER(1)
+	PORT_BIT(0x00000002, IP_ACTIVE_HIGH, IPT_BUTTON1) PORT_PLAYER(1)
+	PORT_BIT(0x00000001, IP_ACTIVE_HIGH, IPT_BUTTON2) PORT_PLAYER(1)
+	PORT_BIT(0x00008000, IP_ACTIVE_HIGH, IPT_BUTTON3) PORT_PLAYER(1)
+	PORT_BIT(0x00004000, IP_ACTIVE_HIGH, IPT_BUTTON4) PORT_PLAYER(1)
+	PORT_BIT(0x00002000, IP_ACTIVE_HIGH, IPT_BUTTON5) PORT_PLAYER(1)
+	PORT_BIT(0x00001000, IP_ACTIVE_HIGH, IPT_BUTTON6) PORT_PLAYER(1)
+	PORT_BIT(0x00000800, IP_ACTIVE_HIGH, IPT_BUTTON7) PORT_PLAYER(1)
+
+	PORT_START("PLAYER2")
+	PORT_BIT(0x00000080, IP_ACTIVE_HIGH, IPT_START2)
+	PORT_BIT(0x00000040, IP_ACTIVE_HIGH, IPT_SERVICE2)
+	PORT_BIT(0x00000020, IP_ACTIVE_HIGH, IPT_JOYSTICK_UP) PORT_PLAYER(2)
+	PORT_BIT(0x00000010, IP_ACTIVE_HIGH, IPT_JOYSTICK_DOWN) PORT_PLAYER(2)
+	PORT_BIT(0x00000008, IP_ACTIVE_HIGH, IPT_JOYSTICK_LEFT) PORT_PLAYER(2)
+	PORT_BIT(0x00000004, IP_ACTIVE_HIGH, IPT_JOYSTICK_RIGHT) PORT_PLAYER(2)
+	PORT_BIT(0x00000002, IP_ACTIVE_HIGH, IPT_BUTTON1) PORT_PLAYER(2)
+	PORT_BIT(0x00000001, IP_ACTIVE_HIGH, IPT_BUTTON2) PORT_PLAYER(2)
+	PORT_BIT(0x00008000, IP_ACTIVE_HIGH, IPT_BUTTON3) PORT_PLAYER(2)
+	PORT_BIT(0x00004000, IP_ACTIVE_HIGH, IPT_BUTTON4) PORT_PLAYER(2)
+	PORT_BIT(0x00002000, IP_ACTIVE_HIGH, IPT_BUTTON5) PORT_PLAYER(2)
+	PORT_BIT(0x00001000, IP_ACTIVE_HIGH, IPT_BUTTON6) PORT_PLAYER(2)
+	PORT_BIT(0x00000800, IP_ACTIVE_HIGH, IPT_BUTTON7) PORT_PLAYER(2)
+
+	PORT_START("COIN1")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_COIN1)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Counter 1 disconnected")
+
+	PORT_START("COIN2")
+	PORT_BIT(0x01, IP_ACTIVE_HIGH, IPT_COIN2)
+	PORT_BIT(0x80, IP_ACTIVE_HIGH, IPT_OTHER) PORT_NAME("Counter 2 disconnected")
+
+	PORT_START("ANALOG_INPUT1")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 1")
+	PORT_START("ANALOG_INPUT2")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 2")
+	PORT_START("ANALOG_INPUT3")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 3")
+	PORT_START("ANALOG_INPUT4")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 4")
+	PORT_START("ANALOG_INPUT5")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 5")
+	PORT_START("ANALOG_INPUT6")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 6")
+	PORT_START("ANALOG_INPUT7")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 7")
+	PORT_START("ANALOG_INPUT8")
+	PORT_BIT(0xffff, 0x8000, IPT_PADDLE) PORT_MINMAX(0x0000, 0xffff) PORT_SENSITIVITY(100) PORT_KEYDELTA(2560) PORT_NAME("Analog Input 8")
+INPUT_PORTS_END
+
+ROM_START( namco_najv2 )
+	ROM_REGION( 0x020000, "iocpu", 0 )
+	ROM_LOAD( "najv2_hd64f3062bf25v.ic1", 0x000000, 0x020000, CRC(b0e91fcb) SHA1(77ed9b1853b0db5a2ab20b25888ee1d4d93fc836) ) // internal flash, label TE61APRA
+ROM_END
+
+class namco_najv2_device :
+	public namco_najv_device
+{
+public:
+	namco_najv2_device(const machine_config &mconfig, const char *tag, device_t *owner, uint32_t clock = 0) :
+		namco_najv_device(mconfig, NAMCO_NAJV2, tag, owner, clock)
+	{
+	}
+
+protected:
+	virtual ioport_constructor device_input_ports() const override ATTR_COLD
+	{
+		return m_default_inputs ? INPUT_PORTS_NAME(namco_najv2_default) : INPUT_PORTS_NAME(namco_najv);
+	}
+
+	virtual const tiny_rom_entry *device_rom_region() const override ATTR_COLD
+	{
+		return ROM_NAME(namco_najv2);
+	}
+
+	virtual uint8_t iocpu_port_a_r() override
+	{
+		const auto system = system_r(0xc0);
+		const auto p1 = player_r(0, 0x0800);
+		const auto p2 = player_r(1, 0x0800);
+		const auto c1 = coin_r(0, 0x81);
+		const auto c2 = coin_r(1, 0x81);
+
+		return (BIT(c2, 7) << 7) | // coin counter 2 sense
+			(BIT(c1, 7) << 6) | // coin counter 1 sense
+			(BIT(~p2, 11) << 5) | // player 2 button 7
+			(BIT(~p1, 11) << 4) | // player 1 button 7
+			(BIT(~system, 6) << 3) | // TILT1
+			(BIT(~system, 7) << 2) | // TEST
+			(BIT(~c2, 0) << 1) | // coin switch 2
+			(BIT(~c1, 0) << 0); // coin switch 1
+	}
+
+	virtual uint8_t in_r(offs_t offset) override
+	{
+		const auto p1 = player_r(0, 0xf0ff);
+		const auto p2 = player_r(1, 0xf0ff);
+
+		switch (offset)
+		{
+		case 0: return uint8_t(~p1);
+		case 2: return uint8_t(~((p1 >> 8) & 0xf0) & 0xf0) | uint8_t(~(p2 & 0xf0) >> 4);
+		case 4: return uint8_t(~(p2 & 0x0f) << 4) | uint8_t(~((p2 >> 8) & 0xf0) >> 4);
+		default: return 0xff;
+		}
+	}
+};
+
 class namco_em_pri1_01_device :
 	public jvs_hle_device
 {
@@ -1609,5 +2012,7 @@ DEFINE_DEVICE_TYPE_PRIVATE(NAMCO_EMPRI101, device_jvs_interface, namco_em_pri1_0
 DEFINE_DEVICE_TYPE_PRIVATE(NAMCO_FCA10, device_jvs_interface, namco_fca_10_device, "namco_fca10", "Namco FCA-1 (Multipurpose + Rotary Encoder,JPN,Ver1.00)")
 DEFINE_DEVICE_TYPE_PRIVATE(NAMCO_FCA11, device_jvs_interface, namco_fca_11_device, "namco_fca11", "Namco FCA-1 (Multipurpose + Rotary Encoder,JPN,Ver1.01)")
 DEFINE_DEVICE_TYPE_PRIVATE(NAMCO_FCB, device_jvs_interface, namco_fcb_device, "namco_fcb", "Namco FCB (TouchPanel&Multipurpose,JPN,Ver1.02)")
+DEFINE_DEVICE_TYPE_PRIVATE(NAMCO_NAJV, device_jvs_interface, namco_najv_device, "namco_najv", "Namco NA-JV (Multipurpose,JPN,Ver1.00)")
+DEFINE_DEVICE_TYPE_PRIVATE(NAMCO_NAJV2, device_jvs_interface, namco_najv2_device, "namco_najv2", "Namco NAJV2 (Multipurpose,JPN,Ver1.00)")
 DEFINE_DEVICE_TYPE_PRIVATE(NAMCO_TSSIO, device_jvs_interface, namco_tss_io_device, "namco_tssio", "Namco TSS-I/O (GUN-EXTENTION,JPN,Ver2.02)")
 DEFINE_DEVICE_TYPE_PRIVATE(NAMCO_XMIU1, device_jvs_interface, namco_xmiu1_device, "namco_xmiu1", "Namco XMIU1 TSS-I/O (GUN-EXTENTION,JPN,Ver2.11,Ver2.12)")
